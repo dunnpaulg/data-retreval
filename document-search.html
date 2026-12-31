@@ -1,3 +1,4 @@
+@'
 <!doctype html>
 <html lang="en" data-theme="molokai">
 <head>
@@ -206,7 +207,7 @@
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
   function renderSnippet(s) {
-    return esc(s).replace(/[[H]]/g, '<mark>').replace(/\[\[\/H\]\]/g, '</mark>');
+    return esc(s).replace(/\[\[H\]\]/g, '<mark>').replace(/\[\[\/H\]\]/g, '</mark>');
   }
   function fmtSize(n) {
     if (!n) return '';
@@ -228,4 +229,141 @@
 
   function buildHitHtml(hit, bubbleId, isPopped) {
     const metaParts = [fmtSize(hit.size), fmtDate(hit.mtime)].filter(Boolean).join(' · ');
-    const pop
+    const popHitDot = isPopped ? '' :
+      `<button class="dot dot-green" data-action="pop-hit" data-bid="${bubbleId}" data-hid="${hit.id}" title="Pop out this file"></button>`;
+    return `
+      <div class="hit">
+        <div class="hit-top">
+          <span class="ext">${esc(hit.ext || 'file')}</span>
+          <span class="fname">${esc(hit.name)}</span>
+          <span class="strength" title="BM25: ${hit.rank}">${dotsStr(hit.strength)}</span>
+          <div class="hit-actions">
+            <button class="icon-btn" data-action="copy" data-path="${esc(hit.path)}" title="Copy full path">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg> Copy
+            </button>
+            <button class="icon-btn" data-action="preview" data-id="${hit.id}" data-path="${esc(hit.path)}">Preview</button>
+            ${popHitDot}
+          </div>
+        </div>
+        <div class="path-line">${esc(hit.dir)}${metaParts ? ' · ' + metaParts : ''}</div>
+        ${hit.snippet ? `<div class="snippet">${renderSnippet(hit.snippet)}</div>` : ''}
+      </div>`;
+  }
+
+  function buildBubbleHtml(item, isPopped) {
+    const popBtn = isPopped ? '' :
+      `<button class="dot dot-green" data-action="pop-bubble" data-bid="${item.uid}" title="Pop out result"></button>`;
+    const delAction = isPopped ? 'del-popped' : 'del-feed';
+    const hitsHtml = item.results.length
+      ? item.results.map(h => buildHitHtml(h, item.uid, isPopped)).join('')
+      : '<div class="hit" style="color:var(--muted)">No matches.</div>';
+
+    return `
+      <div class="bubble">
+        <div class="bubble-head">
+          <button class="query-pill" data-action="reuse" data-query="${esc(item.query)}" title="Put query back in search box">${esc(item.query)}</button>
+          <span class="meta">${item.results.length} hits · ${item.ms} ms</span>
+          <div class="dots">
+            ${popBtn}
+            <button class="dot dot-red" data-action="${delAction}" data-bid="${item.uid}" title="Delete"></button>
+          </div>
+        </div>
+        <div class="hits">${hitsHtml}</div>
+      </div>`;
+  }
+
+  function render() {
+    feedEl.innerHTML = feedItems.length
+      ? feedItems.map(i => buildBubbleHtml(i, false)).join('')
+      : '<div class="empty">Run a query above. Newest results appear at the top.</div>';
+
+    poppedEl.innerHTML = poppedItems.length
+      ? poppedItems.map(i => buildBubbleHtml(i, true)).join('')
+      : '<div class="empty">Click a green dot on any result bubble or file hit to pin it here.</div>';
+  }
+
+  document.getElementById('searchForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = qInput.value.trim();
+    if (!q) return;
+    const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+    const data = await res.json();
+    feedItems.unshift({ uid: 'f' + (uid++), query: q, ms: data.ms, results: data.results || [] });
+    render();
+  });
+
+  document.getElementById('clearPopped').addEventListener('click', () => {
+    poppedItems = [];
+    savePopped();
+    render();
+  });
+
+  document.getElementById('closePreview').addEventListener('click', () => {
+    previewDlg.close();
+  });
+
+  document.body.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const act = btn.getAttribute('data-action');
+
+    if (act === 'reuse') {
+      qInput.value = btn.getAttribute('data-query');
+      qInput.focus();
+      qInput.select();
+    } else if (act === 'del-feed') {
+      const bid = btn.getAttribute('data-bid');
+      feedItems = feedItems.filter(i => i.uid !== bid);
+      render();
+    } else if (act === 'del-popped') {
+      const pid = btn.getAttribute('data-bid');
+      poppedItems = poppedItems.filter(i => i.uid !== pid);
+      savePopped();
+      render();
+    } else if (act === 'pop-bubble') {
+      const bid = btn.getAttribute('data-bid');
+      const found = feedItems.find(i => i.uid === bid);
+      if (found) {
+        poppedItems.unshift({ uid: 'p' + Date.now() + Math.random(), query: found.query, ms: found.ms, results: found.results });
+        savePopped();
+        render();
+      }
+    } else if (act === 'pop-hit') {
+      const bid = btn.getAttribute('data-bid');
+      const hid = Number(btn.getAttribute('data-hid'));
+      const foundB = feedItems.find(i => i.uid === bid);
+      const foundH = foundB && foundB.results.find(h => h.id === hid);
+      if (foundH) {
+        poppedItems.unshift({ uid: 'p' + Date.now() + Math.random(), query: foundB.query, ms: foundB.ms, results: [foundH] });
+        savePopped();
+        render();
+      }
+    } else if (act === 'copy') {
+      const p = btn.getAttribute('data-path');
+      await navigator.clipboard.writeText(p);
+      const orig = btn.innerHTML;
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.innerHTML = orig; }, 900);
+    } else if (act === 'preview') {
+      const id = btn.getAttribute('data-id');
+      document.getElementById('previewTitle').textContent = btn.getAttribute('data-path');
+      document.getElementById('previewBody').textContent = 'Loading...';
+      previewDlg.showModal();
+      const r = await fetch('/api/preview?id=' + encodeURIComponent(id));
+      const d = await r.json();
+      document.getElementById('previewBody').textContent = d.content || '(empty)';
+    }
+  });
+
+  fetch('/api/stats').then(r => r.json()).then(d => {
+    document.getElementById('dbStats').textContent = d.files.toLocaleString() + ' files indexed';
+  });
+
+  render();
+</script>
+</body>
+</html>
+'@ | Set-Content -Path .\document-search.html -Encoding UTF8
