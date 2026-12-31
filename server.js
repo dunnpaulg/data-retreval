@@ -124,30 +124,37 @@ http.createServer((req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
     if (url.pathname === '/') {
+      const html = fs.readFileSync(HTML_PATH, 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      return res.end(fs.readFileSync(HTML_PATH, 'utf8'));
+      return res.end(html);
     }
     if (url.pathname === '/api/search') {
       const q = url.searchParams.get('q') || '';
+      const payload = JSON.stringify(runSearch(q));
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(runSearch(q)));
+      return res.end(payload);
     }
     if (url.pathname === '/api/preview') {
       const id = Number(url.searchParams.get('id'));
       const row = db.prepare('SELECT content FROM files_fts WHERE rowid = ?').get(id);
+      const payload = JSON.stringify({ content: row ? row.content : '' });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ content: row ? row.content : '' }));
+      return res.end(payload);
     }
     if (url.pathname === '/api/stats') {
       const row = db.prepare('SELECT count(*) AS files FROM files').get();
+      const payload = JSON.stringify(row);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(row));
+      return res.end(payload);
     }
     res.writeHead(404);
     res.end('Not found');
   } catch (err) {
-    res.writeHead(500, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: err.message }));
+    console.error('[API ERROR]', req.url, err);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
   }
 }).listen(PORT, '127.0.0.1', () => {
   console.log(`Search UI running at http://localhost:${PORT}`);
