@@ -1,0 +1,36 @@
+========================================================================
+SQLITE & PARSER DIAGNOSTIC COMMANDS (POWERSHELL)
+========================================================================
+
+Note: These pass "$x\search_index.db" as an argument (process.argv[1])
+so PowerShell and Node never fight over backslashes in C:\Users\...
+
+
+------------------------------------------------------------------------
+1. CHECK IF THE .XLSX FILE IS IN THE DATABASE (AND PREVIEW ITS TEXT)
+------------------------------------------------------------------------
+
+node -e "const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1],{readOnly:true}); console.log(db.prepare('SELECT path, length(content) AS len, substr(content, 1, 300) AS preview FROM files_fts WHERE path LIKE \"%.xlsx\"').all());" "$x\search_index.db"
+
+
+------------------------------------------------------------------------
+2. LIST ALL INDEXED FILES + CHARACTER COUNTS
+------------------------------------------------------------------------
+
+node -e "const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1],{readOnly:true}); console.log(db.prepare('SELECT path, length(content) AS len FROM files_fts').all());" "$x\search_index.db"
+
+
+------------------------------------------------------------------------
+3. TEST PARSERS.CJS DIRECTLY ON THE EXCEL FILE (BYPASSES CRAWLER & DB)
+------------------------------------------------------------------------
+
+node -e "const {extractText}=require(process.argv[1]); extractText(process.argv[2], '.xlsx').then(t => console.log('LEN:', t.length, '\nPREVIEW:\n', t.slice(0, 500))).catch(console.error);" "$x\parsers.cjs" "F:\Leasis\Dunn-Doku\XML\L-Segmente-MA202606.xlsx"
+
+
+------------------------------------------------------------------------
+4. QUICK FTS5 SEARCH TEST (SWAP 'your_word' FOR YOUR TERM)
+------------------------------------------------------------------------
+Tip: If your word has a hyphen (e.g. MA-2026) wrap it in double quotes
+     inside the query, or add * at the end for prefix matching (e.g. Seg*).
+
+node -e "const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.argv[1],{readOnly:true}); console.log(db.prepare('SELECT path, snippet(files_fts, 1, \"[\", \"]\", \"...\", 15) AS snip FROM files_fts WHERE files_fts MATCH ? LIMIT 10').all(process.argv[2]));" "$x\search_index.db" "your_word"
