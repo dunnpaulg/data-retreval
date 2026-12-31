@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en" data-theme="molokai">
+<head>
+<meta charset="utf-8">
+<title>Share Search Workbench</title>
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #0f1117; --surface: #161922; --card: #1d2230; --border: #2c3347;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --green: #22c55e; --red: #ef4444; --mark-bg: #3b2f0b; --mark-fg: #facc15;
+    --chip-bg: #242b3d;
+  }
+  [data-theme="light"] {
+    --bg: #f3f5f8; --surface: #ffffff; --card: #f9fafb; --border: #d8dee6;
+    --text: #1f2328; --muted: #59636e; --accent: #0969da;
+    --green: #16a34a; --red: #dc2626; --mark-bg: #fef08a; --mark-fg: #1f2328;
+    --chip-bg: #eaeef2;
+  }
+  [data-theme="molokai"] {
+    --bg: #1b1c17; --surface: #272822; --card: #2f3029; --border: #49483e;
+    --text: #f8f8f2; --muted: #a59f85; --accent: #66d9ef;
+    --green: #a6e22e; --red: #f92672; --mark-bg: #49483e; --mark-fg: #e6db74;
+    --chip-bg: #383930;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 18px; border-bottom: 1px solid var(--border); background: var(--surface);
+  }
+  .brand { font-weight: 600; letter-spacing: 0.2px; }
+  .brand small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .themes { display: flex; gap: 6px; }
+  .themes button {
+    background: var(--chip-bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 4px 11px; cursor: pointer; font-size: 12px;
+  }
+  .themes button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+  .workspace {
+    flex: 1; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 16px; padding: 16px; overflow: hidden;
+  }
+  .pane {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .pane-head {
+    padding: 12px 14px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .pane-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 600; }
+  .pane-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+
+  .search-bar { display: flex; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .search-bar input {
+    flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 12px; font-size: 14px; outline: none;
+  }
+  .search-bar input:focus { border-color: var(--accent); }
+  .search-bar button {
+    background: var(--accent); color: #111; border: none; border-radius: 8px;
+    padding: 0 16px; font-weight: 600; cursor: pointer;
+  }
+  .hint { padding: 0 14px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .hint code { background: var(--chip-bg); padding: 1px 5px; border-radius: 4px; color: var(--text); }
+
+  .bubble {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden;
+  }
+  .bubble-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 12px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.08);
+  }
+  .query-pill {
+    background: var(--chip-bg); color: var(--accent); border: 1px solid var(--border);
+    border-radius: 999px; padding: 2px 10px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; cursor: pointer; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .meta { font-size: 11px; color: var(--muted); margin-left: auto; margin-right: 6px; white-space: nowrap; }
+
+  .dots { display: flex; align-items: center; gap: 7px; }
+  .dot {
+    width: 12px; height: 12px; border-radius: 50%; border: none; padding: 0; cursor: pointer;
+    display: inline-block; flex-shrink: 0;
+  }
+  .dot-green { background: var(--green); }
+  .dot-red { background: var(--red); }
+
+  .hits { display: flex; flex-direction: column; }
+  .hit { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  .hit:last-child { border-bottom: none; }
+  .hit-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ext {
+    font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 2px 6px;
+    border-radius: 4px; background: var(--chip-bg); color: var(--accent);
+  }
+  .fname { font-weight: 600; word-break: break-all; }
+  .strength { font-size: 11px; letter-spacing: 1px; color: var(--green); }
+  .hit-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .icon-btn {
+    background: var(--chip-bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 2px 7px; font-size: 11px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .path-line {
+    font-size: 11px; color: var(--muted); font-family: ui-monospace, Consolas, monospace;
+    margin-top: 3px; word-break: break-all;
+  }
+  .snippet {
+    margin-top: 6px; font-size: 12.5px; color: var(--text); opacity: 0.92;
+    word-break: break-word;
+  }
+  .snippet mark { background: var(--mark-bg); color: var(--mark-fg); padding: 0 2px; border-radius: 3px; }
+  .empty { text-align: center; color: var(--muted); padding: 36px 16px; font-size: 13px; }
+
+  dialog {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 12px; width: min(860px, 92vw); max-height: 82vh; padding: 0;
+  }
+  dialog::backdrop { background: rgba(0,0,0,0.6); }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+  }
+  .modal-body {
+    margin: 0; padding: 14px; overflow: auto; max-height: 70vh;
+    font: 12.5px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Share Search <small id="dbStats">ready</small></div>
+  <div class="themes">
+    <button data-set-theme="light">Light</button>
+    <button data-set-theme="dark">Dark</button>
+    <button data-set-theme="molokai">Molokai</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <section class="pane">
+    <form class="search-bar" id="searchForm">
+      <input id="qInput" type="text" placeholder='Search... e.g. ALF-NUTZKZ ext:xlsx in:Dunn-Doku -Archiv' autofocus>
+      <button type="submit">Search</button>
+    </form>
+    <div class="hint">
+      <code>"exact phrase"</code> <code>Anford*</code> <code>OR</code> <code>-exclude</code>
+      <code>ext:xlsx,docx</code> <code>in:Folder</code> ·
+      <span style="color:var(--green)">●</span> pop out &nbsp;
+      <span style="color:var(--red)">●</span> delete
+    </div>
+    <div class="pane-body" id="feed">
+      <div class="empty">Run a query above. Newest results appear at the top.</div>
+    </div>
+  </section>
+
+  <section class="pane">
+    <div class="pane-head">
+      <span class="pane-title">Popped Out</span>
+      <button class="icon-btn" id="clearPopped" title="Clear all popped bubbles">Clear all</button>
+    </div>
+    <div class="pane-body" id="popped">
+      <div class="empty">Click a green dot on any result bubble or file hit to pin it here.</div>
+    </div>
+  </section>
+</div>
+
+<dialog id="previewDlg">
+  <div class="modal-head">
+    <span id="previewTitle" style="font-family:ui-monospace,Consolas,monospace;font-size:12px;"></span>
+    <button class="dot dot-red" id="closePreview" title="Close preview"></button>
+  </div>
+  <pre class="modal-body" id="previewBody"></pre>
+</dialog>
+
+<script>
+  let feedItems = [];
+  let poppedItems = JSON.parse(localStorage.getItem('popped_bubbles_v1') || '[]');
+  let uid = 1;
+
+  const qInput = document.getElementById('qInput');
+  const feedEl = document.getElementById('feed');
+  const poppedEl = document.getElementById('popped');
+  const previewDlg = document.getElementById('previewDlg');
+
+  function setTheme(name) {
+    document.documentElement.setAttribute('data-theme', name);
+    localStorage.setItem('search_theme_v1', name);
+    document.querySelectorAll('[data-set-theme]').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-set-theme') === name);
+    });
+  }
+  setTheme(localStorage.getItem('search_theme_v1') || 'molokai');
+  document.querySelectorAll('[data-set-theme]').forEach(b => {
+    b.addEventListener('click', () => setTheme(b.getAttribute('data-set-theme')));
+  });
+
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function renderSnippet(s) {
+    return esc(s).replace(/[[H]]/g, '<mark>').replace(/\[\[\/H\]\]/g, '</mark>');
+  }
+  function fmtSize(n) {
+    if (!n) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+  function fmtDate(ms) {
+    if (!ms) return '';
+    const d = new Date(ms);
+    return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+  }
+  function dotsStr(strength) {
+    return '●'.repeat(strength) + '○'.repeat(4 - strength);
+  }
+  function savePopped() {
+    localStorage.setItem('popped_bubbles_v1', JSON.stringify(poppedItems));
+  }
+
+  function buildHitHtml(hit, bubbleId, isPopped) {
+    const metaParts = [fmtSize(hit.size), fmtDate(hit.mtime)].filter(Boolean).join(' · ');
+    const pop
