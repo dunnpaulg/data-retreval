@@ -1,0 +1,12 @@
+const fs = require('fs');
+const MsgReader = require('./msgreader.bundle.js').default;
+
+const fileBuffer = fs.readFileSync('sample.msg');
+const reader = new MsgReader(fileBuffer);
+const data = reader.getFileData();
+
+console.log('Subject:', data.subject);
+console.log('From:', data.senderName, data.senderEmail);
+console.log('Body:', data.body);
+
+const MsgReader = require('./msgreader.bundle.js').default;
